@@ -142,7 +142,8 @@ class DownloadedLog:
 
     def mark_session(self):
         """downloaded.csvを開き（無ければ作成し）、末尾に現在日時を
-        [YYYYMMDD:HHMMSS] 形式で1行追記する。"""
+        [YYYYMMDD:HHMMSS] 形式で1行追記する。プログラム実行中に
+        最初にdownloaded.csvを開いた際（main()内）に1度だけ呼び出す。"""
         if not self._path.exists():
             self._path.touch()
         timestamp = time.strftime("[%Y%m%d:%H%M%S]")
@@ -249,8 +250,6 @@ def handle_media(url, response, path_builder, downloaded_log, title, src_url):
     誤認されないよう、一時ファイルに書き込んでから成功時のみ
     最終パスへリネームする。
     """
-    downloaded_log.mark_session()
-
     if downloaded_log.already_downloaded(url):
         logging.info("スキップ（downloaded.csvに記録済み）: %s", url)
         return
@@ -415,6 +414,9 @@ def main(argv=None):
     )
     path_builder = DownloadPathBuilder(root=DOWNLOAD_ROOT)
     downloaded_log = DownloadedLog(path=DOWNLOADED_LOG_PATH)
+    # プログラム実行中、最初にdownloaded.csvを開いた際に1度だけ
+    # セッション区切りの日時を記録する（画像・動画のダウンロード毎ではない）
+    downloaded_log.mark_session()
     # 文字コードをUTF-8に固定し、csvの"\r\n"改行とテキストモードの
     # 改行変換が二重にならないよう newline="" を指定する
     sys.stdout.reconfigure(encoding="utf-8", newline="")

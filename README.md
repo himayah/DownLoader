@@ -16,10 +16,11 @@ CLIツールです。
 - **安全な保存先パス**: URLのパスをそのままファイルシステムパスへ変換する際、
   `..`等によるパストラバーサルを防止し、必ず`downloads/`配下に収まるように
   検証します。
-- **downloaded.csvによる重複ダウンロード防止**: 画像・動画URLを処理するたびに
-  カレントディレクトリの`downloaded.csv`へ実行日時を記録し、3列目に同一URLが
-  既に記録されていればダウンロードをスキップします。新規にダウンロードした
-  場合は`<title>,<リンク元url>,<リンク先url>`を追記します。
+- **downloaded.csvによる重複ダウンロード防止**: プログラム実行中、最初に
+  カレントディレクトリの`downloaded.csv`を開いた時に1度だけ実行日時を記録し、
+  3列目に同一URLが既に記録されていればダウンロードをスキップします。
+  新規にダウンロードした場合は`<title>,<リンク元url>,<リンク先url>`を
+  追記します。
 - **堅牢な例外処理**: 1行（1URL）の失敗が全体のバッチ処理を止めません。
   ダウンロード中の書き込みも一時ファイル経由のアトミックな置き換えとし、
   失敗時に中途半端なファイルが残らないようにしています。
@@ -81,16 +82,17 @@ HTMLページを処理した場合、抽出したリンクの数だけ
 
 ### downloaded.csv による重複ダウンロード防止
 
-画像・動画URLを処理するたびに、カレントディレクトリの`downloaded.csv`（無ければ
-自動作成）へ以下の2種類の行が追記されます。
+カレントディレクトリの`downloaded.csv`（無ければ自動作成）へ、以下の2種類の
+行が追記されます。
 
 ```csv
 [20260704:145511]
 サンプルページ,https://ref.example.com/from,https://example.com/a/b/c/d.jpg
 ```
 
-- `[YYYYMMDD:HHMMSS]` 形式の1列のみの行: 画像・動画URLを処理するたびに、
-  実行日時を記録するセッション区切りとして追記されます。
+- `[YYYYMMDD:HHMMSS]` 形式の1列のみの行: プログラム実行中、最初に
+  `downloaded.csv`を開いた時に1度だけ、実行日時を記録するセッション区切り
+  として追記されます（画像・動画をダウンロードするたびには追記されません）。
 - `<title>,<リンク元url>,<リンク先url>` 形式の3列の行: 実際にダウンロードを
   行った際に追記されます。
 
@@ -140,7 +142,9 @@ python downloader.py --input <入力CSVファイルパス>
 
 ```mermaid
 flowchart TD
-    A["CSV入力 (-iで指定)"] --> B["read_input_csv()
+    A["CSV入力 (-iで指定)"] --> A1["DownloadedLog.mark_session()
+downloaded.csvを開き、実行日時を1度だけ追記"]
+    A1 --> B["read_input_csv()
 1行ずつ (title, リンク元url, リンク先url) を読み込む"]
     B -- "列数が3列でない行" --> B_SKIP["WARNINGログを出しスキップ"]
     B --> C["process_row()
@@ -153,10 +157,9 @@ flowchart TD
     E --> F{"Content-Typeによる分岐"}
 
     F -- "image/* または video/*" --> G["handle_media()"]
-    G --> G1["DownloadedLog.mark_session()
-downloaded.csvへ実行日時を追記"]
-    G1 -- "downloaded.csvの3列目に同一URLあり" --> G_SKIP1["ダウンロードをスキップ"]
-    G1 -- "同一URLなし" --> G2["DownloadPathBuilder
+    G --> G1{"downloaded.csvの3列目に同一URLあり？"}
+    G1 -- "あり" --> G_SKIP1["ダウンロードをスキップ"]
+    G1 -- "なし" --> G2["DownloadPathBuilder
 URLから保存先パスを構築"]
     G2 -- "既存ファイルあり" --> G_SKIP2["ダウンロードをスキップ"]
     G2 -- "既存ファイルなし" --> G3["downloads/&lt;domain&gt;/&lt;path...&gt;
